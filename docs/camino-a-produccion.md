@@ -112,3 +112,9 @@ Están bien para desarrollo. Hay que revisarlas antes de pasar a producción.
 | 2026-11-23 | Disco de worker-02 en ZFS local de msa (antes NFS) | Evitar el iowait de NFS; los workers no guardan estado | Igual: workers sin estado, disco local |
 | 2026-11-23 | Postgres 3 instancias, replicación asíncrona | Carga casi nula | Al menos 1 réplica síncrona (2.2) |
 | 2026-11-23 | BIOS AC Recovery = "Last power state" | Así se configuran todas las máquinas | Revisar junto con UPS/NUT (2.6) |
+
+## Exposición a internet (2026-11-25)
+- [x] Paneles de administración cerrados a internet: lista de acceso de NPM **"Solo LAN + Tailscale"** (192.168.1.0/24 + 100.64.0.0/10) en 14 hosts (Proxmox, TrueNAS, NPM, Rancher, Portainer, Grafana, Prometheus, Longhorn, Uptime, dashboard, contactos, FactuScan). nuc10, nuc13 y pxmx desactivados. Script: `scripts/npm_acceso.py` (`--revertir` para deshacer). Verificado desde 6 países con check-host.net: 403; sitios públicos 200.
+- Antes del cierre, los logs de NPM mostraban escaneos reales (p. ej. 20.204.65.71 contra prom, 20.28.214.139 contra el Proxmox de DELL).
+- [ ] Acceso remoto por Tailscale: entrar por IP de LAN o configurar DNS dividido para que los nombres *.rwagnerit.com resuelvan a IP internas dentro del tailnet.
+- [ ] Siguientes: alertas de frescura de TODOS los respaldos (PBS, DS218, Forgejo); redundancia de NPM (SPOF); UPS/arranque tras cortes; Cloudflare proxy para rwagnerit.com; aplicar Tailscale también internamente.
