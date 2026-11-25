@@ -88,7 +88,8 @@ Creado el 2026-11-23.
 - [ ] Grafana es sin estado y tiene 2 réplicas, cada una con su propia SQLite.
   Hay que darle una BD persistente y dashboards como código.
 - [ ] Prometheus: definir retención y almacenamiento según requisitos y llevarlo a Helm (ver 2.3).
-- [ ] Alertmanager con un destino real (correo, Telegram o Slack) para nodos caídos, disco lleno, BD sin réplica, respaldo fallido y certificados por vencer.
+- [x] Alertmanager con un destino real: **correo a ricardowec@gmail.com por Gmail SMTP** (2026-11-25), `configs/monitoring/alertmanager-correo.yaml` (AlertmanagerConfig + `spec.alertmanagerConfiguration`, fuera de Helm a propósito; Secret `monitoring/alertmanager-gmail`). Probado con una alerta manual. Watchdog e `info` no avisan.
+- [ ] Versionar los values de `monitoring`: hoy Helm dice Prometheus 20Gi pero el PVC real es 30Gi + retentionSize (parches fuera de Helm) → no hacer `helm upgrade monitoring` sin reconciliar antes.
 - [ ] Logs centralizados (Loki o similar) y monitoreo externo de los servicios públicos.
 
 ### 2.8 Seguridad y operación

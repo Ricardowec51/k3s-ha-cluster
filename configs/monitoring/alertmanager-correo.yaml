@@ -1,0 +1,58 @@
+# Alertas del cluster K3s por correo (Gmail SMTP) — 2026-11-25.
+#
+# Por qué así y no con `helm upgrade monitoring`: los values de Helm del chart kube-prometheus-stack están
+# desfasados (Prometheus PVC 30Gi + retentionSize se parchearon fuera de Helm). Un upgrade podría pisarlos.
+# `spec.alertmanagerConfiguration` del recurso Alertmanager no lo gestiona el chart, así que Helm lo conserva.
+#
+# Aplicar:
+#   kubectl -n monitoring create secret generic alertmanager-gmail --from-literal=password='<clave de aplicación>'
+#   kubectl apply -f configs/monitoring/alertmanager-correo.yaml
+#   kubectl -n monitoring patch alertmanager monitoring-kube-prometheus-alertmanager --type merge \
+#     -p '{"spec":{"alertmanagerConfiguration":{"name":"correo-ricardo"}}}'
+# Volver atrás (vuelve al Secret del chart, todo a "null"):
+#   kubectl -n monitoring patch alertmanager monitoring-kube-prometheus-alertmanager --type json \
+#     -p '[{"op":"remove","path":"/spec/alertmanagerConfiguration"}]'
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: correo-ricardo
+  namespace: monitoring
+spec:
+  route:
+    receiver: correo
+    groupBy: [namespace, alertname]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 12h
+    routes:
+      # Watchdog siempre está activa (prueba de vida del pipeline) e InfoInhibitor es interna: no avisar.
+      - receiver: "null"
+        matchers: [{name: alertname, matchType: "=~", value: "Watchdog|InfoInhibitor"}]
+      # severidad info = ruido
+      - receiver: "null"
+        matchers: [{name: severity, matchType: "=", value: info}]
+  receivers:
+    - name: "null"
+    - name: correo
+      emailConfigs:
+        - to: ricardowec@gmail.com
+          from: "Alertas K3s <ricardowec@gmail.com>"
+          smarthost: smtp.gmail.com:587
+          authUsername: ricardowec@gmail.com
+          authPassword: {name: alertmanager-gmail, key: password}
+          requireTLS: true
+          sendResolved: true
+          headers:
+            - key: Subject
+              value: '[K3s {{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.namespace }} ({{ . }}){{ end }}'
+  # Las mismas reglas de inhibición que trae el chart
+  inhibitRules:
+    - sourceMatch: [{name: severity, value: critical}]
+      targetMatch: [{name: severity, matchType: "=~", value: "warning|info"}]
+      equal: [namespace, alertname]
+    - sourceMatch: [{name: severity, value: warning}]
+      targetMatch: [{name: severity, value: info}]
+      equal: [namespace, alertname]
+    - sourceMatch: [{name: alertname, value: InfoInhibitor}]
+      targetMatch: [{name: severity, value: info}]
+      equal: [namespace]
