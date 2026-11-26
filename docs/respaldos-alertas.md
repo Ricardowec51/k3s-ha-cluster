@@ -54,3 +54,18 @@ Después hay que borrar la prueba: `curl -X DELETE http://192.168.1.66:9091/metr
 ## Cambios fuera del repo (no versionados)
 - TrueNAS: `k8s-offsite-backup.sh`. Tiene un respaldo previo, `k8s-offsite-backup.sh.bak-20261126`. Se agregaron `push_ok`, el reporte de snapshots al inicio y el reporte del NAS tras `TERMINADO OK`.
 - PBS: `/usr/local/bin/pbs-frescura.sh` + `/etc/cron.d/pbs-frescura`.
+
+## Certificados de NPM (2026-11-26)
+El CronJob `monitoring/certificados-npm` está en `configs/monitoring/respaldos/certificados.yaml` y corre cada hora, a los :41.
+Se conecta a NPM (192.168.1.5:443) con el nombre de cada dominio y verifica el certificado igual que un navegador. Después empuja `npm_cert_expiry_timestamp_seconds{dominio}`. Si el certificado no es válido, empuja 0.
+No usa credenciales de NPM.
+
+Alertas:
+- **CertificadoPorVencer**: quedan menos de 14 días, o el certificado no es válido. NPM renueva unos 30 días antes, así que si llega a 14 algo falló.
+- **CertificadosSinChequeo**: el chequeo lleva más de 3 h sin correr.
+
+Si llega CertificadoPorVencer:
+1. Abrir NPM → SSL Certificates → el certificado → "Renew Now" y leer el error.
+2. Revisar que `http://<dominio>/.well-known/acme-challenge/x` responda **404** desde fuera (check-host.net). Con 403 o timeout, Let's Encrypt no puede validar.
+
+Al agregar o quitar un proxy host en NPM, actualizar `DOMINIOS` en el ConfigMap.

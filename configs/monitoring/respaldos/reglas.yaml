@@ -45,6 +45,22 @@ spec:
             summary: 'El Pushgateway de respaldos no responde'
             description: 'Sin Pushgateway no se puede saber si los respaldos corren. kubectl -n monitoring get pods -l app=pushgateway'
 
+        # Certificados de NPM (certificados.yaml). NPM renueva ~30 días antes: con menos de 14 algo falló.
+        - alert: CertificadoPorVencer
+          expr: (npm_cert_expiry_timestamp_seconds - time()) < 14 * 86400
+          for: 1h
+          labels: {severity: critical}
+          annotations:
+            summary: 'Certificado por vencer o inválido: {{ $labels.dominio }}'
+            description: 'Quedan {{ $value | humanizeDuration }} (negativo o enorme = inválido/no responde). NPM no lo renovó: revisar SSL Certificates en http://192.168.1.5:81'
+        - alert: CertificadosSinChequeo
+          expr: time() - push_time_seconds{job="certificados"} > 3 * 3600 or absent(push_time_seconds{job="certificados"})
+          for: 30m
+          labels: {severity: warning}
+          annotations:
+            summary: 'El chequeo de certificados de NPM no está corriendo'
+            description: 'kubectl -n monitoring get cronjob certificados-npm; kubectl -n monitoring get jobs'
+
         # CronJobs de respaldo dentro del cluster (además del ERP)
         - alert: RespaldoK3sAtrasado
           expr: time() - kube_cronjob_status_last_successful_time{namespace="contactos", cronjob="postgres-backup-daily"} > 26 * 3600

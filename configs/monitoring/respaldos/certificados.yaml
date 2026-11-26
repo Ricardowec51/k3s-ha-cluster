@@ -1,0 +1,66 @@
+# Vencimiento de los certificados que entrega NPM (2026-11-26).
+# Cada hora se conecta a NPM (192.168.1.5:443) con el SNI de cada dominio, verifica el certificado como lo haría un
+# navegador y empuja su fecha de vencimiento al Pushgateway. Si no es válido (vencido, nombre equivocado) empuja 0.
+# No usa credenciales de NPM. Si se agrega o quita un proxy host en NPM, actualizar DOMINIOS.
+# Alertas: CertificadoPorVencer / CertificadosSinChequeo en reglas.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: certificados-npm
+  namespace: monitoring
+data:
+  DOMINIOS: >-
+    rwagnerit.com www.rwagnerit.com emprendedores.ec www.emprendedores.ec erp.emprendedores.ec api.emprendedores.ec
+    n8n.rwagnerit.com ha.rwagnerit.com hand.rwagnerit.com
+    dell.rwagnerit.com msa.rwagnerit.com msn2.rwagnerit.com tnas.rwagnerit.com rpm.rwagnerit.com
+    rancher.rwagnerit.com p102.rwagnerit.com graf.rwagnerit.com prom.rwagnerit.com uptime.rwagnerit.com
+    dashboard.rwagnerit.com contactos.rwagnerit.com srimail.rwagnerit.com
+  chequeo.py: |
+    import os, socket, ssl, urllib.request
+    NPM = os.environ.get("NPM", "192.168.1.5")
+    ctx = ssl.create_default_context()
+    lineas = ["# TYPE npm_cert_expiry_timestamp_seconds gauge"]
+    for d in os.environ["DOMINIOS"].split():
+        try:
+            with socket.create_connection((NPM, 443), timeout=10) as s, ctx.wrap_socket(s, server_hostname=d) as t:
+                vence = ssl.cert_time_to_seconds(t.getpeercert()["notAfter"])
+            print(f"{d}: vence {vence:.0f}")
+        except Exception as e:   # certificado inválido/vencido o NPM sin responder
+            vence = 0
+            print(f"{d}: ERROR {e}")
+        lineas.append(f'npm_cert_expiry_timestamp_seconds{{dominio="{d}"}} {vence:.0f}')
+    cuerpo = ("\n".join(lineas) + "\n").encode()
+    urllib.request.urlopen(urllib.request.Request(os.environ["PUSHGATEWAY"] + "/metrics/job/certificados",
+                                                  data=cuerpo, method="PUT"), timeout=30)
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: certificados-npm
+  namespace: monitoring
+spec:
+  schedule: "41 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: {runAsUser: 65534, runAsNonRoot: true}
+          containers:
+            - name: chequeo
+              image: python:3.13-alpine
+              command: [python3, /app/chequeo.py]
+              env:
+                - {name: PUSHGATEWAY, value: "http://pushgateway.monitoring.svc:9091"}
+                - name: DOMINIOS
+                  valueFrom: {configMapKeyRef: {name: certificados-npm, key: DOMINIOS}}
+              resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+              volumeMounts: [{name: app, mountPath: /app}]
+          volumes:
+            - name: app
+              configMap: {name: certificados-npm, items: [{key: chequeo.py, path: chequeo.py}]}
