@@ -14,7 +14,7 @@ data:
     n8n.rwagnerit.com ha.rwagnerit.com hand.rwagnerit.com
     dell.rwagnerit.com msa.rwagnerit.com msn2.rwagnerit.com tnas.rwagnerit.com rpm.rwagnerit.com
     rancher.rwagnerit.com p102.rwagnerit.com graf.rwagnerit.com prom.rwagnerit.com uptime.rwagnerit.com
-    dashboard.rwagnerit.com contactos.rwagnerit.com srimail.rwagnerit.com
+    dashboard.rwagnerit.com contactos.rwagnerit.com srimail.rwagnerit.com cms.rwagnerit.com
   chequeo.py: |
     import os, socket, ssl, urllib.request
     NPM = os.environ.get("NPM", "192.168.1.5")
