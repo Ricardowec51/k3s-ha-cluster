@@ -1,0 +1,55 @@
+# Alertas de respaldos atrasados (2026-11-26). Llegan por correo vía alertmanager-correo.yaml.
+#
+# Umbrales: diarios 26 h; semanales (PBS y DS1621, domingos) 8 días.
+# Las del ERP (erp-ec/erp-ec-backup) viven en su chart: helm/erp-ec (PrometheusRule erp-ec-backup).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: respaldos
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  groups:
+    - name: respaldos
+      rules:
+        - alert: RespaldoAtrasado
+          expr: |
+            (time() - respaldo_ultimo_ok_timestamp_seconds{frecuencia="diaria"}) > 26 * 3600
+            or
+            (time() - respaldo_ultimo_ok_timestamp_seconds{frecuencia="semanal"}) > 8 * 86400
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: 'Respaldo atrasado: {{ $labels.respaldo }} / {{ $labels.objetivo }}'
+            description: 'Último respaldo correcto hace {{ $value | humanizeDuration }} (frecuencia {{ $labels.frecuencia }}). Runbook: docs/respaldos-alertas.md'
+
+        # Una fuente que nunca reportó (o se perdió su grupo en el Pushgateway)
+        - alert: RespaldoSinReporte
+          expr: |
+            absent(respaldo_ultimo_ok_timestamp_seconds{respaldo="pbs"})
+            or absent(respaldo_ultimo_ok_timestamp_seconds{respaldo="ds218"})
+            or absent(respaldo_ultimo_ok_timestamp_seconds{respaldo="ds1621"})
+            or absent(respaldo_ultimo_ok_timestamp_seconds{respaldo="snapshots-zfs"})
+            or absent(respaldo_ultimo_ok_timestamp_seconds{respaldo="forgejo-mirrors"})
+          for: 2h
+          labels: {severity: critical}
+          annotations:
+            summary: 'Un respaldo no tiene ningún reporte en el Pushgateway'
+            description: 'Falta {{ $labels.respaldo }}. Ver docs/respaldos-alertas.md (cómo reenviar el reporte a mano).'
+
+        - alert: PushgatewayCaido
+          expr: up{job="pushgateway"} == 0 or absent(up{job="pushgateway"})
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: 'El Pushgateway de respaldos no responde'
+            description: 'Sin Pushgateway no se puede saber si los respaldos corren. kubectl -n monitoring get pods -l app=pushgateway'
+
+        # CronJobs de respaldo dentro del cluster (además del ERP)
+        - alert: RespaldoK3sAtrasado
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="contactos", cronjob="postgres-backup-daily"} > 26 * 3600
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: 'Respaldo atrasado: {{ $labels.namespace }}/{{ $labels.cronjob }}'
+            description: 'Último Job correcto hace {{ $value | humanizeDuration }}. kubectl -n {{ $labels.namespace }} get jobs'

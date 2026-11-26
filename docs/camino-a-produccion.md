@@ -116,5 +116,24 @@ Están bien para desarrollo. Hay que revisarlas antes de pasar a producción.
 ## Exposición a internet (2026-11-25)
 - [x] Paneles de administración cerrados a internet: lista de acceso de NPM **"Solo LAN + Tailscale"** (192.168.1.0/24 + 100.64.0.0/10) en 14 hosts (Proxmox, TrueNAS, NPM, Rancher, Portainer, Grafana, Prometheus, Longhorn, Uptime, dashboard, contactos, FactuScan). nuc10, nuc13 y pxmx desactivados. Script: `scripts/npm_acceso.py` (`--revertir` para deshacer). Verificado desde 6 países con check-host.net: 403; sitios públicos 200.
 - Antes del cierre, los logs de NPM mostraban escaneos reales (p. ej. 20.204.65.71 contra prom, 20.28.214.139 contra el Proxmox de DELL).
-- [ ] Acceso remoto por Tailscale: entrar por IP de LAN o configurar DNS dividido para que los nombres *.rwagnerit.com resuelvan a IP internas dentro del tailnet.
-- [ ] Siguientes: alertas de frescura de TODOS los respaldos (PBS, DS218, Forgejo); redundancia de NPM (SPOF); UPS/arranque tras cortes; Cloudflare proxy para rwagnerit.com; aplicar Tailscale también internamente.
+- [x] 2026-11-26: re-verificado con check-host.net, 4 nodos por host. Los 14 paneles dan 403, nuc10 no responde, y rwagnerit.com, emprendedores.ec (+www) y erp dan 200.
+  Corregidos backends muertos en NPM: msn2 apuntaba a .91 y ahora a .86; rancher apuntaba a .29 y ahora a .32. p102 (Portainer, .102) ya no existe.
+- ⚠️ rancher, longhorn, uptime y dashboard están **proxied en Cloudflare** (nube naranja). NPM ve IPs de Cloudflare, así que la lista de acceso los bloquea para todos, incluso desde la LAN y Tailscale.
+  Se arregla con el DNS dividido (ver abajo) o pasándolos a "solo DNS".
+- [ ] Acceso remoto por Tailscale. El subnet router real es **RPI55**: apple-tv lleva 74 días offline, hay que borrarlo.
+  Propuesta:
+  - Segundo subnet router en TrueNAS, para tener failover.
+  - DNS dividido en Tailscale: `rwagnerit.com` → 192.168.1.254.
+  - Registros locales en el UDM para los paneles → 192.168.1.5.
+  - Quitar el "search domain" `1.1.1.1`, que está mal puesto en la consola de Tailscale.
+- [x] Alertas de frescura de TODOS los respaldos (2026-11-26): Pushgateway + reglas. Ver `docs/respaldos-alertas.md`.
+- [x] Cloudflare (2026-11-26). Token de API en el llavero, servicio `cloudflare-rwagnerit`.
+  - SSL de la zona: de Flexible a **Full (strict)**.
+  - **rwagnerit.com y www con proxy**.
+  - El resto de subdominios pasaron de CNAME al apex a registros A, solo DNS, con la misma IP. Los 4 paneles que tenían proxy ya funcionan desde la LAN.
+  - Respaldo de la zona: `configs/cloudflare/` (local, fuera de git).
+- [ ] Pendientes:
+  - Borrar del DNS público los paneles, cuando existan los registros locales del UDM.
+  - NPM: aceptar la IP real detrás de Cloudflare.
+  - ha.rwagnerit.com da 400 vía NPM: falta `trusted_proxies: 192.168.1.5` en HA, porque NPM cambió de .155 a .5.
+- [ ] Siguientes: redundancia de NPM (SPOF); arranque tras cortes (hay solar + batería + UPS: falta la señal de apagado ordenado y la BIOS en "encender al volver la luz"); aplicar Tailscale también internamente.

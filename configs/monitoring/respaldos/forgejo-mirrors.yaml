@@ -1,0 +1,67 @@
+# Frescura de los mirrors de Forgejo (TrueNAS :30142), cada hora (2026-11-26).
+# Por cada mirror empuja al Pushgateway la hora de su última sincronización (mirror_updated).
+# Los datos de Forgejo (pool_1/forgejo) ya van en la copia al DS218 y en los snapshots: eso lo cubren
+# las métricas ds218 y snapshots-zfs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forgejo-mirrors-frescura
+  namespace: backups
+data:
+  frescura.py: |
+    import base64, json, os, urllib.request, datetime as dt
+    url, user, pw = os.environ["FJ_URL"].rstrip("/"), os.environ["FJ_USER"], os.environ["FJ_PASS"]
+    auth = "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
+    repos, page = [], 1
+    while True:
+        r = urllib.request.Request(f"{url}/api/v1/repos/search?limit=50&page={page}", headers={"Authorization": auth})
+        lote = json.load(urllib.request.urlopen(r, timeout=30))["data"]
+        repos += lote
+        if len(lote) < 50: break
+        page += 1
+    lineas = ["# TYPE respaldo_ultimo_ok_timestamp_seconds gauge"]
+    for x in repos:
+        if not x.get("mirror"): continue
+        ts = dt.datetime.fromisoformat(x["mirror_updated"].replace("Z", "+00:00")).timestamp()
+        lineas.append(f'respaldo_ultimo_ok_timestamp_seconds{{respaldo="forgejo-mirrors",objetivo="{x["full_name"]}",frecuencia="diaria"}} {ts:.0f}')
+    cuerpo = ("\n".join(lineas) + "\n").encode()
+    # PUT reemplaza el grupo completo: un mirror borrado desaparece
+    urllib.request.urlopen(urllib.request.Request(os.environ["PUSHGATEWAY"] + "/metrics/job/forgejo-mirrors",
+                                                  data=cuerpo, method="PUT"), timeout=30)
+    print(f"{len(lineas) - 1} mirrors reportados")
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: forgejo-mirrors-frescura
+  namespace: backups
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: {runAsUser: 65534, runAsNonRoot: true}
+          containers:
+            - name: frescura
+              image: python:3.13-alpine
+              command: [python3, /app/frescura.py]
+              env:
+                - {name: PUSHGATEWAY, value: "http://pushgateway.monitoring.svc:9091"}
+                - name: FJ_URL
+                  valueFrom: {secretKeyRef: {name: forgejo-admin, key: url}}
+                - name: FJ_USER
+                  valueFrom: {secretKeyRef: {name: forgejo-admin, key: username}}
+                - name: FJ_PASS
+                  valueFrom: {secretKeyRef: {name: forgejo-admin, key: password}}
+              resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+              volumeMounts: [{name: app, mountPath: /app}]
+          volumes:
+            - name: app
+              configMap: {name: forgejo-mirrors-frescura}
