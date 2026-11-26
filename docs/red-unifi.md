@@ -255,3 +255,19 @@ Los LEDs están apagados por configuración y `/proc/gpio/led_pattern` no se ve.
 - [ ] Diseño de VLANs (Gestión / Clúster / Storage / Clientes / IoT / Invitados); ver la
       memoria `revision-red-servidores`.
 - [ ] Revisar periódicamente que no haya otro servidor DHCP: `unifi.sh dhcp-check`.
+
+### 6.6 Registros DNS locales (2026-11-26)
+Están en la colección `ace.static_dns`, la misma que usa el web client en *Policy Table → DNS*. Cada documento lleva:
+- `site_id`
+- `key`: el nombre
+- `record_type: "A"`
+- `value`: la IP
+- `enabled`
+- `ttl`, `port`, `priority`, `weight`, todos con `NumberInt(0)`
+
+Para aplicarlos: `unifi.sh apply 68:d7:9a:31:1e:55` (reprovisiona el UDM). En menos de 1 min aparecen como `host-record=` en `/run/dnsmasq.dns.conf.d/main.conf`.
+
+Hoy hay 13 paneles `*.rwagnerit.com` → 192.168.1.5 (NPM). Son para el DNS dividido de Tailscale: `rwagnerit.com` → 192.168.1.254.
+`longhorn` quedó con registro aunque Longhorn ya no existe. Se puede borrar en la próxima tanda.
+
+⚠️ El DHCP reparte DNS `1.1.1.1`, así que los equipos de la LAN **sin Tailscale** no ven estos registros.

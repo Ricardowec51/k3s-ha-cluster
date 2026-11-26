@@ -18,7 +18,8 @@ RESTRINGIR = ["dell.rwagnerit.com", "msa.rwagnerit.com", "msn2.rwagnerit.com", "
               "rpm.rwagnerit.com", "rancher.rwagnerit.com", "p102.rwagnerit.com", "graf.rwagnerit.com",
               "prom.rwagnerit.com", "longhorn.rwagnerit.com", "uptime.rwagnerit.com", "dashboard.rwagnerit.com",
               "contactos.rwagnerit.com", "srimail.rwagnerit.com"]
-DESACTIVAR = ["nuc10.rwagnerit.com", "nuc13.rwagnerit.com", "pxmx.rwagnerit.com"]
+DESACTIVAR = ["nuc10.rwagnerit.com", "nuc13.rwagnerit.com", "pxmx.rwagnerit.com",
+              "longhorn.rwagnerit.com"]  # longhorn: desinstalado del cluster (2026-11-26)
 # Siguen públicos a propósito: rwagnerit.com, erp/www/api.emprendedores.ec, emprendedores.ec,
 # n8n (webhooks + conector de Claude), ha (Home Assistant), hand (MCP de Claude).
 

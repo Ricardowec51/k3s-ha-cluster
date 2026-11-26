@@ -126,6 +126,9 @@ Están bien para desarrollo. Hay que revisarlas antes de pasar a producción.
   - DNS dividido en Tailscale: `rwagnerit.com` → 192.168.1.254.
   - Registros locales en el UDM para los paneles → 192.168.1.5.
   - Quitar el "search domain" `1.1.1.1`, que está mal puesto en la consola de Tailscale.
+- [x] UDM (2026-11-26): 13 registros DNS locales de los paneles → 192.168.1.5 (`docs/red-unifi.md` §6.6).
+  NPM: uptime de .30 a .33; longhorn desactivado, porque ya no está instalado.
+  Falta que Ricardo configure en la consola de Tailscale: el DNS dividido, quitar el search domain `1.1.1.1` y borrar apple-tv.
 - [x] Alertas de frescura de TODOS los respaldos (2026-11-26): Pushgateway + reglas. Ver `docs/respaldos-alertas.md`.
 - [x] Cloudflare (2026-11-26). Token de API en el llavero, servicio `cloudflare-rwagnerit`.
   - SSL de la zona: de Flexible a **Full (strict)**.
