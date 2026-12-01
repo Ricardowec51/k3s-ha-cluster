@@ -16,7 +16,7 @@ data:
     rancher.rwagnerit.com p102.rwagnerit.com graf.rwagnerit.com prom.rwagnerit.com uptime.rwagnerit.com
     dashboard.rwagnerit.com contactos.rwagnerit.com srimail.rwagnerit.com cms.rwagnerit.com
   chequeo.py: |
-    import os, socket, ssl, urllib.request
+    import os, socket, ssl, time, urllib.request
     NPM = os.environ.get("NPM", "192.168.1.5")
     ctx = ssl.create_default_context()
     lineas = ["# TYPE npm_cert_expiry_timestamp_seconds gauge"]
@@ -30,8 +30,18 @@ data:
             print(f"{d}: ERROR {e}")
         lineas.append(f'npm_cert_expiry_timestamp_seconds{{dominio="{d}"}} {vence:.0f}')
     cuerpo = ("\n".join(lineas) + "\n").encode()
-    urllib.request.urlopen(urllib.request.Request(os.environ["PUSHGATEWAY"] + "/metrics/job/certificados",
-                                                  data=cuerpo, method="PUT"), timeout=30)
+    # Reintentos: la NetworkPolicy del pushgateway (kube-router) tarda unos segundos en reconocer la IP de un pod
+    # recién creado y mientras tanto responde "Connection refused" (job fallido 2026-11-30 y 2026-12-01).
+    for intento in range(8):
+        try:
+            urllib.request.urlopen(urllib.request.Request(os.environ["PUSHGATEWAY"] + "/metrics/job/certificados",
+                                                          data=cuerpo, method="PUT"), timeout=30)
+            break
+        except OSError as e:
+            if intento == 7:
+                raise
+            print(f"push falló ({e}), reintento en 5 s")
+            time.sleep(5)
 ---
 apiVersion: batch/v1
 kind: CronJob
