@@ -9,7 +9,7 @@ metadata:
   namespace: backups
 data:
   frescura.py: |
-    import base64, json, os, urllib.request, datetime as dt
+    import base64, json, os, time, urllib.request, datetime as dt
     url, user, pw = os.environ["FJ_URL"].rstrip("/"), os.environ["FJ_USER"], os.environ["FJ_PASS"]
     auth = "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
     repos, page = [], 1
@@ -26,8 +26,18 @@ data:
         lineas.append(f'respaldo_ultimo_ok_timestamp_seconds{{respaldo="forgejo-mirrors",objetivo="{x["full_name"]}",frecuencia="diaria"}} {ts:.0f}')
     cuerpo = ("\n".join(lineas) + "\n").encode()
     # PUT reemplaza el grupo completo: un mirror borrado desaparece
-    urllib.request.urlopen(urllib.request.Request(os.environ["PUSHGATEWAY"] + "/metrics/job/forgejo-mirrors",
-                                                  data=cuerpo, method="PUT"), timeout=30)
+    # Reintentos: la NetworkPolicy del pushgateway (kube-router) tarda unos segundos en reconocer la IP de un pod
+    # recién creado y mientras tanto responde "Connection refused" (ver certificados.yaml, 2026-12-01).
+    for intento in range(8):
+        try:
+            urllib.request.urlopen(urllib.request.Request(os.environ["PUSHGATEWAY"] + "/metrics/job/forgejo-mirrors",
+                                                          data=cuerpo, method="PUT"), timeout=30)
+            break
+        except OSError as e:
+            if intento == 7:
+                raise
+            print(f"push falló ({e}), reintento en 5 s")
+            time.sleep(5)
     print(f"{len(lineas) - 1} mirrors reportados")
 ---
 apiVersion: batch/v1
